@@ -1,0 +1,46 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# Logs
+*.log
+
+# Build artifacts
+dist/
+build/
+
+# Frontend
+node_modules/
+.next/
+coverage/
+
+# Environment files
+!.env.example
+
+# Temporary files
+*.tmp
+.DS_Store
+
+# Python tooling caches
+.ruff_cache/
+.mypy_cache/
