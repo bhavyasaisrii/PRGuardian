@@ -5,12 +5,18 @@ from typing import Any
 
 
 def analyze_with_semgrep(target_path: str | Path) -> list[dict[str, Any]]:
-    """Run Semgrep security rules and convert results into PR Guardian findings."""
+    """Run standard and custom Semgrep security rules."""
 
     target = Path(target_path).resolve()
 
     if not target.exists():
         raise FileNotFoundError(f"Target path does not exist: {target}")
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    custom_rules = backend_dir / "rules" / "sql-injection.yaml"
+
+    if not custom_rules.is_file():
+        raise FileNotFoundError(f"Custom Semgrep rules not found: {custom_rules}")
 
     result = subprocess.run(
         [
@@ -18,6 +24,8 @@ def analyze_with_semgrep(target_path: str | Path) -> list[dict[str, Any]]:
             "scan",
             "--config",
             "p/security-audit",
+            "--config",
+            str(custom_rules),
             "--json",
             "--quiet",
             str(target),
@@ -42,8 +50,8 @@ def analyze_with_semgrep(target_path: str | Path) -> list[dict[str, Any]]:
     for item in report.get("results", []):
         extra = item.get("extra") or {}
         metadata = extra.get("metadata") or {}
-        severity_value = str(extra.get("severity", "WARNING")).upper()
 
+        severity_value = str(extra.get("severity", "WARNING")).upper()
         severity = {
             "ERROR": "high",
             "WARNING": "medium",
@@ -53,27 +61,37 @@ def analyze_with_semgrep(target_path: str | Path) -> list[dict[str, Any]]:
         file_path = item.get("path", str(target))
 
         try:
-            file_path = str(
-                Path(file_path).resolve().relative_to(target)
-                if target.is_dir()
-                else Path(file_path).resolve().relative_to(Path.cwd())
-            )
+            resolved_file = Path(file_path).resolve()
+            base_path = target if target.is_dir() else target.parent
+            file_path = str(resolved_file.relative_to(base_path))
         except ValueError:
             file_path = str(file_path)
+
+        technology = metadata.get("technology", [])
+        if isinstance(technology, list):
+            recommendation = (
+                "Review the security issue and apply the recommended remediation. "
+                "Affected technology: " + ", ".join(technology)
+                if technology
+                else "Review this security finding and apply the recommended remediation."
+            )
+        else:
+            recommendation = str(technology)
 
         findings.append(
             {
                 "category": "security",
                 "severity": severity,
-                "title": extra.get("message", "Security issue detected")[:450],
-                "description": extra.get("message", "Security issue detected"),
+                "title": extra.get(
+                    "message", "Security issue detected"
+                )[:450],
+                "description": extra.get(
+                    "message", "Security issue detected"
+                ),
                 "file_path": file_path,
                 "line_number": (item.get("start") or {}).get("line"),
                 "code_snippet": (extra.get("lines") or "").strip() or None,
-                "recommendation": metadata.get(
-                    "technology",
-                    "Review this security finding and apply the recommended remediation.",
-                ),
+                "recommendation": recommendation,
                 "suggested_fix": None,
                 "rule_id": item.get("check_id", "SEMGREP"),
                 "source": "semgrep",
